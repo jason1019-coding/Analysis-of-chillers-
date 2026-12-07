@@ -20,6 +20,15 @@ Chillers can lose efficiency slowly through scaling and fouling, so power creeps
 | Measure impact | Compared 60 days before vs after filtration per chiller using a SQL query, then converted to kWh and S$ | SQL (SQLite), pandas |
 | Communicate | Three charts that tell the story | matplotlib |
 
+## SQL version
+The same analysis is also written in pure SQL (`queries.sql`, run with `run_sql.py`). It uses views, CTEs and window functions:
+- `AVG(...) OVER (PARTITION BY chiller ORDER BY date ROWS BETWEEN 13 PRECEDING AND CURRENT ROW)` for the 14-day rolling efficiency
+- a window over neighbouring days to flag and remove spikes
+- `CASE WHEN` conditional aggregation for the before/after comparison
+- Pearson correlation built by hand from averages, since SQLite has no `CORR()`
+
+The two versions agree closely (plant-wide gain 8.8% in SQL vs 8.9% in pandas; savings about S$7,170 vs S$7,220 per month; turbidity correlation 0.87 vs 0.88). They differ on spike handling: the pandas rule removed 53 days and the SQL rule 12, which moves the CH-2 first-alert date from August (pandas) to July (SQL). Cleaning rules can change when an alert fires, so they need to be chosen and checked deliberately.
+
 ## Key findings (simulated data)
 - **Degradation was gradual and uneven.** Efficiency drifted 2.9% to 5.5% worse than baseline across the four chillers before the fix; CH-3 was worst.
 - **A fixed 3% alert rule has a blind spot.** It flagged CH-3 first (June), then CH-2 and CH-4 (August), and **never flagged CH-1**, which peaked at 2.9%. A per-unit or trend-based rule would catch it.
@@ -41,7 +50,8 @@ Chillers can lose efficiency slowly through scaling and fouling, so power creeps
 ```bash
 pip install pandas numpy matplotlib
 python generate_data.py    # creates chiller_data.csv
-python analysis.py         # prints results and saves the charts
+python analysis.py         # pandas version: prints results and saves the charts
+python run_sql.py          # SQL version: loads the CSV into SQLite and runs queries.sql
 ```
 
 ## Possible extensions
